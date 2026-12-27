@@ -1924,10 +1924,42 @@ MagickExport MagickBooleanType SetMagickSecurityPolicy(const char *policy,
 %    o exception: return any errors or warnings in this structure.
 %
 */
+static MagickBooleanType AppendRuntimePolicy(const PolicyDomain domain,
+  const char *name,const char *value,ExceptionInfo *exception)
+{
+  MagickBooleanType
+    status;
+
+  PolicyInfo
+    *policy_info;
+
+  /*
+    A value that a more trusted origin defines cannot be modified.
+  */
+  if (IsPolicyCacheInstantiated(exception) == MagickFalse)
+    return(MagickFalse);
+  policy_info=(PolicyInfo *) AcquireCriticalMemory(sizeof(*policy_info));
+  (void) memset(policy_info,0,sizeof(*policy_info));
+  policy_info->path=AcquirePolicyString("[user-policy]",1);
+  policy_info->domain=domain;
+  policy_info->name=AcquirePolicyString(name,1);
+  policy_info->value=AcquirePolicyString(value,1);
+  policy_info->origin=RuntimePolicyOrigin;
+  policy_info->signature=MagickCoreSignature;
+  LockSemaphoreInfo(policy_semaphore);
+  ClampPolicyValue(policy_cache,policy_info);
+  status=LocaleCompare(policy_info->value,value) == 0 ? MagickTrue : MagickFalse;
+  if (status != MagickFalse)
+    status=AppendValueToLinkedList(policy_cache,policy_info);
+  UnlockSemaphoreInfo(policy_semaphore);
+  if (status == MagickFalse)
+    (void) DestroyPolicyElement(policy_info);
+  return(status);
+}
+
 MagickExport MagickBooleanType SetMagickSecurityPolicyValue(const PolicyDomain domain,
   const char *name,const char *value,ExceptionInfo *exception)
 {
-  magick_unreferenced(exception);
   assert(exception != (ExceptionInfo *) NULL);
   if ((name == (const char *) NULL) || (value == (const char *) NULL))
     return(MagickFalse);
@@ -1967,6 +1999,8 @@ MagickExport MagickBooleanType SetMagickSecurityPolicyValue(const PolicyDomain d
     }
     case SystemPolicyDomain:
     {
+      if (LocaleCompare(name,"font") == 0)
+        return(AppendRuntimePolicy(domain,name,value,exception));
       if (LocaleCompare(name,"max-memory-request") == 0)
         {
           MagickSizeType
