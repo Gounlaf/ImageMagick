@@ -2947,6 +2947,7 @@ static MagickBooleanType ImportDoublePixel(Image *image,
           p++;
           SetPixelBlue(image,ClampToQuantum((double) QuantumRange*(*p)),q);
           p++;
+          p++;
           q+=(ptrdiff_t) GetPixelChannels(image);
         }
         if (SyncAuthenticPixels(image,exception) == MagickFalse)
@@ -3208,6 +3209,7 @@ static MagickBooleanType ImportFloatPixel(Image *image,const RectangleInfo *roi,
           p++;
           SetPixelBlue(image,ClampToQuantum((double) QuantumRange*(double)
             (*p)),q);
+          p++;
           p++;
           q+=(ptrdiff_t) GetPixelChannels(image);
         }
