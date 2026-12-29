@@ -59,6 +59,7 @@
 #include "MagickWand/wandcli.h"
 #include "MagickWand/wandcli-private.h"
 #include "MagickCore/color-private.h"
+#include "MagickCore/colorspace-private.h"
 #include "MagickCore/composite-private.h"
 #include "MagickCore/geometry-private.h"
 #include "MagickCore/image-private.h"
@@ -210,6 +211,24 @@ static Image *SparseColorOption(const Image *image,
   assert(exception->signature == MagickCoreSignature);
   if (IsEventLogging() != MagickFalse)
     (void) LogMagickEvent(TraceEvent,GetMagickModule(),"%s",image->filename);
+  if (IsGrayColorspace(image->colorspace) != MagickFalse)
+    {
+      Image
+        *rgb_image;
+
+      /*
+        SparseColorImage() converts a gray image to sRGB.  Do that here, so that
+        the arguments have a value for the same channels.
+      */
+      rgb_image=CloneImage(image,0,0,MagickTrue,exception);
+      if (rgb_image == (Image *) NULL)
+        return((Image *) NULL);
+      sparse_image=(Image *) NULL;
+      if (SetImageColorspace(rgb_image,sRGBColorspace,exception) != MagickFalse)
+        sparse_image=SparseColorOption(rgb_image,method,arguments,exception);
+      rgb_image=DestroyImage(rgb_image);
+      return(sparse_image);
+    }
   /*
     Limit channels according to image
     add up number of values needed per color.

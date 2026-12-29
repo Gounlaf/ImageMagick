@@ -3214,19 +3214,38 @@ MagickExport Image *SparseColorImage(const Image *image,
   if (IsEventLogging() != MagickFalse)
     (void) LogMagickEvent(TraceEvent,GetMagickModule(),"%s",image->filename);
 
-  /* Determine number of color values needed per control point */
+  /* Generate new image for generated interpolated gradient.
+   * ASIDE: Actually we could have just replaced the colors of the original
+   * image, but IM Core policy, is if storage class could change then clone
+   * the image.
+   */
+
+  sparse_image=CloneImage(image,0,0,MagickTrue,exception);
+  if (sparse_image == (Image *) NULL)
+    return((Image *) NULL);
+  if (SetImageStorageClass(sparse_image,DirectClass,exception) == MagickFalse)
+    { /* if image is ColorMapped - change it to DirectClass */
+      sparse_image=DestroyImage(sparse_image);
+      return((Image *) NULL);
+    }
+  if (IsGrayColorspace(sparse_image->colorspace) != MagickFalse)
+    (void) SetImageColorspace(sparse_image,sRGBColorspace,exception);
+
+  /* Determine number of color values needed per control point.  A gray image
+   * was converted above because its channels cannot be selected separately.
+   */
   number_colors=0;
-  if ((GetPixelRedTraits(image) & UpdatePixelTrait) != 0)
+  if ((GetPixelRedTraits(sparse_image) & UpdatePixelTrait) != 0)
     number_colors++;
-  if ((GetPixelGreenTraits(image) & UpdatePixelTrait) != 0)
+  if ((GetPixelGreenTraits(sparse_image) & UpdatePixelTrait) != 0)
     number_colors++;
-  if ((GetPixelBlueTraits(image) & UpdatePixelTrait) != 0)
+  if ((GetPixelBlueTraits(sparse_image) & UpdatePixelTrait) != 0)
     number_colors++;
-  if (((GetPixelBlackTraits(image) & UpdatePixelTrait) != 0) &&
-      (image->colorspace == CMYKColorspace))
+  if (((GetPixelBlackTraits(sparse_image) & UpdatePixelTrait) != 0) &&
+      (sparse_image->colorspace == CMYKColorspace))
     number_colors++;
-  if (((GetPixelAlphaTraits(image) & UpdatePixelTrait) != 0) &&
-      (image->alpha_trait != UndefinedPixelTrait))
+  if (((GetPixelAlphaTraits(sparse_image) & UpdatePixelTrait) != 0) &&
+      (sparse_image->alpha_trait != UndefinedPixelTrait))
     number_colors++;
   if (number_colors == 0)
     {
@@ -3237,6 +3256,7 @@ MagickExport Image *SparseColorImage(const Image *image,
       (void) ThrowMagickException(exception,GetMagickModule(),OptionError,
         "InvalidArgument","%s : 'No color channels selected'",
         CommandOptionToMnemonic(MagickSparseColorOptions,method));
+      sparse_image=DestroyImage(sparse_image);
       return((Image *) NULL);
     }
 
@@ -3264,13 +3284,17 @@ MagickExport Image *SparseColorImage(const Image *image,
           (void) ThrowMagickException(exception,GetMagickModule(),OptionError,
             "InvalidArgument","%s : 'Not a sparse color method'",
             CommandOptionToMnemonic(MagickDistortOptions,distort_method));
+          sparse_image=DestroyImage(sparse_image);
           return((Image *) NULL);
         }
       }
     coeff=GenerateCoefficients(image,&offset,&distort_method,
       number_arguments,arguments,number_colors,exception);
     if ( coeff == (double *) NULL )
-      return((Image *) NULL);
+      {
+        sparse_image=DestroyImage(sparse_image);
+        return((Image *) NULL);
+      }
     /*
       Note some Distort Methods may fall back to other simpler methods,
       Currently the only fallback of concern is Bilinear to Affine
@@ -3292,21 +3316,21 @@ MagickExport Image *SparseColorImage(const Image *image,
       {
         ssize_t x=0;
         (void) FormatLocaleFile(stderr, "Barycentric Sparse Color:\n");
-        if ((GetPixelRedTraits(image) & UpdatePixelTrait) != 0)
+        if ((GetPixelRedTraits(sparse_image) & UpdatePixelTrait) != 0)
           (void) FormatLocaleFile(stderr, "  -channel R -fx '%+lf*i %+lf*j %+lf' \\\n",
               coeff[x], coeff[x+1], coeff[x+2]),x+=3;
-        if ((GetPixelGreenTraits(image) & UpdatePixelTrait) != 0)
+        if ((GetPixelGreenTraits(sparse_image) & UpdatePixelTrait) != 0)
           (void) FormatLocaleFile(stderr, "  -channel G -fx '%+lf*i %+lf*j %+lf' \\\n",
               coeff[x], coeff[x+1], coeff[x+2]),x+=3;
-        if ((GetPixelBlueTraits(image) & UpdatePixelTrait) != 0)
+        if ((GetPixelBlueTraits(sparse_image) & UpdatePixelTrait) != 0)
           (void) FormatLocaleFile(stderr, "  -channel B -fx '%+lf*i %+lf*j %+lf' \\\n",
               coeff[x], coeff[x+1], coeff[x+2]),x+=3;
-        if (((GetPixelBlackTraits(image) & UpdatePixelTrait) != 0) &&
-            (image->colorspace == CMYKColorspace))
+        if (((GetPixelBlackTraits(sparse_image) & UpdatePixelTrait) != 0) &&
+            (sparse_image->colorspace == CMYKColorspace))
           (void) FormatLocaleFile(stderr, "  -channel K -fx '%+lf*i %+lf*j %+lf' \\\n",
               coeff[x], coeff[x+1], coeff[x+2]),x+=3;
-        if (((GetPixelAlphaTraits(image) & UpdatePixelTrait) != 0) &&
-            (image->alpha_trait != UndefinedPixelTrait))
+        if (((GetPixelAlphaTraits(sparse_image) & UpdatePixelTrait) != 0) &&
+            (sparse_image->alpha_trait != UndefinedPixelTrait))
           (void) FormatLocaleFile(stderr, "  -channel A -fx '%+lf*i %+lf*j %+lf' \\\n",
               coeff[x], coeff[x+1], coeff[x+2]),x+=3;
         break;
@@ -3315,25 +3339,25 @@ MagickExport Image *SparseColorImage(const Image *image,
       {
         ssize_t x=0;
         (void) FormatLocaleFile(stderr, "Bilinear Sparse Color\n");
-        if ((GetPixelRedTraits(image) & UpdatePixelTrait) != 0)
+        if ((GetPixelRedTraits(sparse_image) & UpdatePixelTrait) != 0)
           (void) FormatLocaleFile(stderr, "   -channel R -fx '%+lf*i %+lf*j %+lf*i*j %+lf;\n",
               coeff[ x ], coeff[x+1],
               coeff[x+2], coeff[x+3]),x+=4;
-        if ((GetPixelGreenTraits(image) & UpdatePixelTrait) != 0)
+        if ((GetPixelGreenTraits(sparse_image) & UpdatePixelTrait) != 0)
           (void) FormatLocaleFile(stderr, "   -channel G -fx '%+lf*i %+lf*j %+lf*i*j %+lf;\n",
               coeff[ x ], coeff[x+1],
               coeff[x+2], coeff[x+3]),x+=4;
-        if ((GetPixelBlueTraits(image) & UpdatePixelTrait) != 0)
+        if ((GetPixelBlueTraits(sparse_image) & UpdatePixelTrait) != 0)
           (void) FormatLocaleFile(stderr, "   -channel B -fx '%+lf*i %+lf*j %+lf*i*j %+lf;\n",
               coeff[ x ], coeff[x+1],
               coeff[x+2], coeff[x+3]),x+=4;
-        if (((GetPixelBlackTraits(image) & UpdatePixelTrait) != 0) &&
-            (image->colorspace == CMYKColorspace))
+        if (((GetPixelBlackTraits(sparse_image) & UpdatePixelTrait) != 0) &&
+            (sparse_image->colorspace == CMYKColorspace))
           (void) FormatLocaleFile(stderr, "   -channel K -fx '%+lf*i %+lf*j %+lf*i*j %+lf;\n",
               coeff[ x ], coeff[x+1],
               coeff[x+2], coeff[x+3]),x+=4;
-        if (((GetPixelAlphaTraits(image) & UpdatePixelTrait) != 0) &&
-            (image->alpha_trait != UndefinedPixelTrait))
+        if (((GetPixelAlphaTraits(sparse_image) & UpdatePixelTrait) != 0) &&
+            (sparse_image->alpha_trait != UndefinedPixelTrait))
           (void) FormatLocaleFile(stderr, "   -channel A -fx '%+lf*i %+lf*j %+lf*i*j %+lf;\n",
               coeff[ x ], coeff[x+1],
               coeff[x+2], coeff[x+3]),x+=4;
@@ -3345,26 +3369,6 @@ MagickExport Image *SparseColorImage(const Image *image,
     }
   }
 
-  /* Generate new image for generated interpolated gradient.
-   * ASIDE: Actually we could have just replaced the colors of the original
-   * image, but IM Core policy, is if storage class could change then clone
-   * the image.
-   */
-
-  sparse_image=CloneImage(image,0,0,MagickTrue,exception);
-  if (sparse_image == (Image *) NULL)
-    {
-      coeff=(double *) RelinquishMagickMemory(coeff);
-      return((Image *) NULL);
-    }
-  if (SetImageStorageClass(sparse_image,DirectClass,exception) == MagickFalse)
-    { /* if image is ColorMapped - change it to DirectClass */
-      sparse_image=DestroyImage(sparse_image);
-      coeff=(double *) RelinquishMagickMemory(coeff);
-      return((Image *) NULL);
-    }
-  if (IsGrayColorspace(sparse_image->colorspace) != MagickFalse)
-    (void) SetImageColorspace(sparse_image,sRGBColorspace,exception);
   { /* ----- MAIN CODE ----- */
     CacheView
       *sparse_view;
