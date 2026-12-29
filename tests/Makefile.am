@@ -98,6 +98,7 @@ TESTS_TESTS = \
   tests/cli/similarity.tap \
   tests/cli/coders/sixel.tap \
   tests/cli/coders/sct.tap \
+  tests/cli/options/sparse-color.tap \
   tests/cli/options/statistic.tap \
   tests/cli/coders/sun.tap \
   tests/cli/coders/tiff.tap \
